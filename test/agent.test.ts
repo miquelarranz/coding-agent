@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
-import { MODEL, runTurn } from "../src/agent.ts";
+import { MAX_ROUNDS, MODEL, runTurn } from "../src/agent.ts";
 
 const thisFile = fileURLToPath(import.meta.url);
 const text = (t: string) => ({ type: "text", text: t });
@@ -64,3 +64,23 @@ for (const stop of ["max_tokens", "refusal"]) {
     assert.deepEqual(messages.map((m) => m.role), ["user"]);
   });
 }
+
+const failing = () => reply("tool_use", call("t", "/no/such/file"));
+const working = () => reply("tool_use", call("t", thisFile));
+
+test("asks the user after 3 failed rounds in a row", async () => {
+  const { client, requests } = fakeClient(failing(), failing(), failing());
+  assert.match(await runTurn(client, [], "go"), /failed 3 times/);
+  assert.equal(requests.length, 3);
+});
+
+test("a success resets the failure count", async () => {
+  const { client } = fakeClient(failing(), failing(), working(), failing(), failing(), reply("end_turn", text("done")));
+  assert.equal(await runTurn(client, [], "go"), "done");
+});
+
+test("stops a model that never finishes", async () => {
+  const { client, requests } = fakeClient(...Array.from({ length: MAX_ROUNDS }, working));
+  assert.match(await runTurn(client, [], "go"), /Stopped after/);
+  assert.equal(requests.length, MAX_ROUNDS);
+});
