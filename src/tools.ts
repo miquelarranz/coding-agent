@@ -1,7 +1,7 @@
 // Tool definitions and execution.
 import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 
 export type ToolResult = { content: string; isError?: boolean };
@@ -26,16 +26,16 @@ const PATH = "File path. Relative paths start from the current directory.";
 /** The menu: all the model knows about each tool. */
 export const tools: Anthropic.Tool[] = [
   define("read_file", "Read a text file and return its contents.", { path: PATH }),
-  define("write_file", "Create a file, or replace all of its contents. The user is asked first.", {
+  define("write_file", "Create a file, or replace all of its contents. The user may be asked first.", {
     path: PATH,
     content: "The whole new contents",
   }),
-  define("edit_file", "Replace one exact piece of text in a file. The user is asked first.", {
+  define("edit_file", "Replace one exact piece of text in a file. The user may be asked first.", {
     path: PATH,
     old_text: "Text to replace. It must appear exactly once in the file.",
     new_text: "Text to put in its place",
   }),
-  define("run_command", "Run a shell command in the current directory and return its output. The user is asked first.", {
+  define("run_command", "Run a shell command in the current directory and return its output. The user may be asked first.", {
     command: "The command to run. It gets no input and is stopped after 60 seconds.",
   }),
 ];
@@ -57,20 +57,23 @@ export async function executeTool(
     if (typeof args[field] !== "string") return fail(`${name} needs a string \`${field}\``);
   }
 
+  // The same resolving as the permission check, so what was checked is what gets opened.
+  const path = typeof args.path === "string" ? resolve(args.path) : "";
+
   try {
     switch (name) {
       case "read_file":
-        return { content: await readFile(args.path, "utf8") };
+        return { content: await readFile(path, "utf8") };
       case "write_file":
-        await mkdir(dirname(args.path), { recursive: true });
-        await writeFile(args.path, args.content);
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, args.content);
         return { content: `Wrote ${args.path}` };
       case "edit_file": {
-        const parts = (await readFile(args.path, "utf8")).split(args.old_text);
+        const parts = (await readFile(path, "utf8")).split(args.old_text);
         if (!args.old_text || parts.length !== 2) {
           return fail(`old_text must appear exactly once in ${args.path}`);
         }
-        await writeFile(args.path, parts.join(args.new_text));
+        await writeFile(path, parts.join(args.new_text));
         return { content: `Edited ${args.path}` };
       }
       case "run_command":

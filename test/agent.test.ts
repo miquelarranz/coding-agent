@@ -46,7 +46,7 @@ test("runs a tool and sends the result back", async () => {
 
 test("answers parallel tool calls in one user message and flags failures", async () => {
   const { client, requests } = fakeClient(
-    reply("tool_use", call("t1", thisFile), call("t2", "/no/such/file")),
+    reply("tool_use", call("t1", thisFile), call("t2", "test/no-such-file")),
     reply("end_turn", text("done")),
   );
   await runTurn(client, [], "read both");
@@ -65,7 +65,7 @@ for (const stop of ["max_tokens", "refusal"]) {
   });
 }
 
-const failing = () => reply("tool_use", call("t", "/no/such/file"));
+const failing = () => reply("tool_use", call("t", "test/no-such-file"));
 const working = () => reply("tool_use", call("t", thisFile));
 
 test("asks the user after 3 failed rounds in a row", async () => {

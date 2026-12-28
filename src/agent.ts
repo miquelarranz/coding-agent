@@ -1,5 +1,6 @@
 // The agent loop.
 import type Anthropic from "@anthropic-ai/sdk";
+import { needsApproval } from "./permissions.ts";
 import { executeTool, tools } from "./tools.ts";
 
 export const MODEL = "claude-haiku-5-5";
@@ -8,9 +9,6 @@ export const MODEL = "claude-haiku-5-5";
 export const MAX_FAILED_ROUNDS = 3;
 /** Backstop for a model that keeps calling tools successfully and never finishes. */
 export const MAX_ROUNDS = 25;
-
-/** Every other tool waits for the user's OK. */
-const SAFE_TOOLS = new Set(["read_file"]);
 
 export type Hooks = {
   /** Called before each tool call, to show it. */
@@ -50,7 +48,7 @@ export async function runTurn(
     for (const block of content) {
       if (block.type !== "tool_use") continue;
       onToolCall?.(block.name, block.input);
-      const allowed = SAFE_TOOLS.has(block.name) || (await approve?.(block.name, block.input)) === true;
+      const allowed = !needsApproval(block.name, block.input, process.cwd()) || (await approve?.(block.name, block.input)) === true;
       const result = allowed
         ? await executeTool(block.name, block.input)
         : { content: "The user declined this call.", isError: true };

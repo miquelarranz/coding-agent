@@ -12,10 +12,17 @@ CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ## Steps
 
 1. Chat loop with one tool, `read_file`
-2. Edit files and run commands, each after a `y`  <- current
-3. Ask permission before anything risky
+2. Edit files and run commands
+3. Ask permission before anything risky  <- current
 4. Trim context in long sessions
 5. A few test tasks, to measure whether a change helps
 
-`read_file` runs without asking: it can read any file you can, and what it reads is sent to the API.
-Writes, edits and commands ask first. Once allowed, they have the same access you do.
+## Permissions
+
+Without asking: reading files in the folder you started from, and creating new ones there.
+Asks first: changing a file, running a command, `.env`-style and key files, `.git`,
+and anything outside the folder. Answer `y` (once), `a` (always, exact match) or `n`.
+"Always" answers are saved in `~/.coding-agent/permissions.json`, per folder.
+
+This is not a sandbox: an allowed command has the same access you do. A saved `npm test`
+runs whatever the tests contain, including a new test file the agent created without asking.
