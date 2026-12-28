@@ -11,10 +11,11 @@ CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 
 ## Steps
 
-1. Chat loop with one tool, `read_file`  <- current
-2. Edit files and run commands
+1. Chat loop with one tool, `read_file`
+2. Edit files and run commands, each after a `y`  <- current
 3. Ask permission before anything risky
 4. Trim context in long sessions
 5. A few test tasks, to measure whether a change helps
 
-Until step 3, `read_file` can read any file you can, and what it reads is sent to the API.
+`read_file` runs without asking: it can read any file you can, and what it reads is sent to the API.
+Writes, edits and commands ask first. Once allowed, they have the same access you do.

@@ -9,6 +9,16 @@ export const MAX_FAILED_ROUNDS = 3;
 /** Backstop for a model that keeps calling tools successfully and never finishes. */
 export const MAX_ROUNDS = 25;
 
+/** Every other tool waits for the user's OK. */
+const SAFE_TOOLS = new Set(["read_file"]);
+
+export type Hooks = {
+  /** Called before each tool call, to show it. */
+  onToolCall?: (name: string, input: unknown) => void;
+  /** Ask the user. Without this, anything that needs an OK is declined. */
+  approve?: (name: string, input: unknown) => Promise<boolean>;
+};
+
 /**
  * Handle one thing the user typed, and return the text to show them.
  * `messages` is the whole conversation: the API keeps no state.
@@ -17,6 +27,7 @@ export async function runTurn(
   client: Anthropic,
   messages: Anthropic.MessageParam[],
   userText: string,
+  { onToolCall, approve }: Hooks = {},
 ): Promise<string> {
   messages.push({ role: "user", content: userText });
   let failedRounds = 0;
@@ -38,7 +49,11 @@ export async function runTurn(
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const block of content) {
       if (block.type !== "tool_use") continue;
-      const result = await executeTool(block.name, block.input);
+      onToolCall?.(block.name, block.input);
+      const allowed = SAFE_TOOLS.has(block.name) || (await approve?.(block.name, block.input)) === true;
+      const result = allowed
+        ? await executeTool(block.name, block.input)
+        : { content: "The user declined this call.", isError: true };
       results.push({ type: "tool_result", tool_use_id: block.id, content: result.content, is_error: result.isError });
     }
     messages.push({ role: "user", content: results });

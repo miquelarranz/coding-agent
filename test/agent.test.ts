@@ -84,3 +84,26 @@ test("stops a model that never finishes", async () => {
   assert.match(await runTurn(client, [], "go"), /Stopped after/);
   assert.equal(requests.length, MAX_ROUNDS);
 });
+
+const command = (cmd: string) => reply("tool_use", { type: "tool_use", id: "c", name: "run_command", input: { command: cmd } });
+
+for (const [answer, expected, isError] of [[true, /ran/, false], [false, /declined/, true]] as const) {
+  test(`a command ${answer ? "runs when allowed" : "does not run when declined"}`, async () => {
+    const { client, requests } = fakeClient(command("echo ran"), reply("end_turn", text("done")));
+    const asked: string[] = [];
+    await runTurn(client, [], "go", { approve: async (name) => (asked.push(name), answer) });
+    const [result] = requests[1].messages.at(-1).content;
+    assert.deepEqual(asked, ["run_command"]);
+    assert.match(result.content, expected);
+    assert.equal(!!result.is_error, isError);
+  });
+}
+
+test("declines when there is nobody to ask, and never asks to read", async () => {
+  const { client, requests } = fakeClient(command("echo ran"), reply("end_turn", text("done")));
+  await runTurn(client, [], "go");
+  assert.match(requests[1].messages.at(-1).content[0].content, /declined/);
+
+  const read = fakeClient(working(), reply("end_turn", text("done")));
+  await runTurn(read.client, [], "go", { approve: async () => assert.fail("asked to read") });
+});
