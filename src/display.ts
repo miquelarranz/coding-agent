@@ -1,4 +1,5 @@
-// How tool calls look in the terminal.
+// How things look in the terminal.
+import { CONTEXT_BUDGET } from "./context.ts";
 
 // The model writes these strings. Show control characters instead of letting the
 // terminal obey them, or a call could be disguised on the approval screen.
@@ -9,6 +10,11 @@ const visible = (text: string) =>
   );
 
 const fields = (input: unknown) => Object.entries((input ?? {}) as Record<string, unknown>);
+
+export function describeContext(tokens: number): string {
+  const percent = Math.round((tokens / CONTEXT_BUDGET) * 100);
+  return `context: ${percent}% (${tokens.toLocaleString("en-US")} tokens)`;
+}
 
 /** One line per call. */
 export function summarizeCall(name: string, input: unknown): string {

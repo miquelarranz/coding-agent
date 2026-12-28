@@ -8,7 +8,8 @@ import { MAX_ROUNDS, MODEL, runTurn } from "../src/agent.ts";
 const thisFile = fileURLToPath(import.meta.url);
 const text = (t: string) => ({ type: "text", text: t });
 const call = (id: string, path: string) => ({ type: "tool_use", id, name: "read_file", input: { path } });
-const reply = (stop_reason: string, ...content: object[]) => ({ role: "assistant", stop_reason, content });
+const usage = { input_tokens: 10, cache_read_input_tokens: 100, cache_creation_input_tokens: null, output_tokens: 1 };
+const reply = (stop_reason: string, ...content: object[]) => ({ role: "assistant", stop_reason, content, usage });
 
 /** Returns the scripted replies in order and records each request. */
 function fakeClient(...replies: object[]) {
@@ -106,4 +107,20 @@ test("declines when there is nobody to ask, and never asks to read", async () =>
 
   const read = fakeClient(working(), reply("end_turn", text("done")));
   await runTurn(read.client, [], "go", { approve: async () => assert.fail("asked to read") });
+});
+
+test("reports the context size, cached tokens included", async () => {
+  const { client } = fakeClient(reply("end_turn", text("hi")));
+  const sizes: number[] = [];
+  await runTurn(client, [], "hello", { onContext: (tokens) => sizes.push(tokens) });
+  assert.deepEqual(sizes, [111]);
+});
+
+test("clears old results once the context passes 80% of the budget", async () => {
+  const full = { ...working(), usage: { ...usage, input_tokens: 90_000 } };
+  const { client, requests } = fakeClient(full, full, full, full, reply("end_turn", text("done")));
+  const counts: number[] = [];
+  await runTurn(client, [], "go", { onCleared: (n) => counts.push(n) });
+  assert.deepEqual(counts, [1]);
+  assert.match(requests[4].messages[2].content[0].content, /cleared/);
 });

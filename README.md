@@ -13,8 +13,8 @@ CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 
 1. Chat loop with one tool, `read_file`
 2. Edit files and run commands
-3. Ask permission before anything risky  <- current
-4. Trim context in long sessions
+3. Ask permission before anything risky
+4. Trim context in long sessions  <- current
 5. A few test tasks, to measure whether a change helps
 
 ## Permissions
@@ -26,3 +26,9 @@ and anything outside the folder. Answer `y` (once), `a` (always, exact match) or
 
 This is not a sandbox: an allowed command has the same access you do. A saved `npm test`
 runs whatever the tests contain, including a new test file the agent created without asking.
+
+## Context
+
+A meter shows the size of the conversation against a budget of 100,000 tokens. Past 80%,
+old tool results are replaced with a note (the newest three stay). This is clearing, not
+compaction: nothing is summarized. Set `CONTEXT_BUDGET` to a small number to watch it work.

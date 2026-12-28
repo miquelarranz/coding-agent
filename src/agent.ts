@@ -1,5 +1,6 @@
 // The agent loop.
 import type Anthropic from "@anthropic-ai/sdk";
+import { CLEAR_AT, CONTEXT_BUDGET, clearOldToolResults } from "./context.ts";
 import { needsApproval } from "./permissions.ts";
 import { executeTool, tools } from "./tools.ts";
 
@@ -11,6 +12,10 @@ export const MAX_FAILED_ROUNDS = 3;
 export const MAX_ROUNDS = 25;
 
 export type Hooks = {
+  /** Called after each reply with the size of the conversation in tokens. */
+  onContext?: (tokens: number) => void;
+  /** Called when old tool results were cleared to save space. */
+  onCleared?: (count: number) => void;
   /** Called before each tool call, to show it. */
   onToolCall?: (name: string, input: unknown) => void;
   /** Ask the user. Without this, anything that needs an OK is declined. */
@@ -25,14 +30,26 @@ export async function runTurn(
   client: Anthropic,
   messages: Anthropic.MessageParam[],
   userText: string,
-  { onToolCall, approve }: Hooks = {},
+  { onContext, onCleared, onToolCall, approve }: Hooks = {},
 ): Promise<string> {
   messages.push({ role: "user", content: userText });
   let failedRounds = 0;
 
   for (let round = 1; round <= MAX_ROUNDS; round++) {
     const response = await client.messages.create({ model: MODEL, max_tokens: 16000, tools, messages });
-    const { stop_reason, content } = response;
+    const { stop_reason, content, usage } = response;
+    // Cached tokens are counted apart, but take up room all the same. The reply joins the history too.
+    const contextTokens =
+      usage.input_tokens +
+        (usage.cache_read_input_tokens ?? 0) +
+        (usage.cache_creation_input_tokens ?? 0) +
+        usage.output_tokens;
+    onContext?.(contextTokens);
+    const trim = () => {
+      if (contextTokens < CONTEXT_BUDGET * CLEAR_AT) return;
+      const count = clearOldToolResults(messages);
+      if (count > 0) onCleared?.(count);
+    };
 
     // Anything else (max_tokens, refusal) may hold a half-written tool call: run nothing, keep nothing.
     if (stop_reason !== "end_turn" && stop_reason !== "tool_use") {
@@ -41,6 +58,7 @@ export async function runTurn(
     messages.push({ role: "assistant", content });
 
     if (stop_reason === "end_turn") {
+      trim();
       return content.map((block) => (block.type === "text" ? block.text : "")).join("");
     }
 
@@ -55,6 +73,7 @@ export async function runTurn(
       results.push({ type: "tool_result", tool_use_id: block.id, content: result.content, is_error: result.isError });
     }
     messages.push({ role: "user", content: results });
+    trim();
 
     failedRounds = results.every((result) => result.is_error) ? failedRounds + 1 : 0;
     if (failedRounds === MAX_FAILED_ROUNDS) {
