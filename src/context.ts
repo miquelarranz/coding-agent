@@ -6,7 +6,7 @@ export const CONTEXT_BUDGET = Number(process.env.CONTEXT_BUDGET) || 100_000;
 export const CLEAR_AT = 0.8;
 export const KEEP_RESULTS = 3;
 
-const CLEARED = "[cleared to save space. Run the tool again if you need it]";
+const CLEARED = "[cleared to save space. You already saw this: rely on your notes, do not run it again to check them]";
 const SMALL = 200;
 
 /** Identifies "the same request again". */

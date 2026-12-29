@@ -1,14 +1,19 @@
 // Run every task against the real model and compare the numbers.
 // Usage: npm run eval            (3 runs per task)
 //        npm run eval -- 1       (1 run per task)
+//        npm run eval -- 6 describe --trace   (tasks matching a word, every tool call printed)
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { runTurn } from "../src/agent.ts";
+import { summarizeCall } from "../src/display.ts";
 import { autoApprove, tasks, type Task } from "./tasks.ts";
 
-const runs = Number(process.argv[2] ?? 3);
+const args = process.argv.slice(2);
+const trace = args.includes("--trace");
+const [count, word = ""] = args.filter((arg) => arg !== "--trace");
+const runs = Number(count ?? 3);
 const client = new Anthropic();
 const home = process.cwd();
 
@@ -29,9 +34,11 @@ async function runTask(task: Task) {
   try {
     answer = await runTurn(client, [], task.prompt, {
       contextBudget: task.contextBudget,
+      onCleared: (n) => trace && console.log(`    (cleared ${n})`),
       onContext: (size) => (tokens += size),
       onToolCall: (name, input) => {
         calls++;
+        if (trace) console.log(`    ${summarizeCall(name, input).slice(0, 90)}`);
         if (name === "read_file") reads.push(resolve(String((input as { path?: unknown }).path)));
       },
       approve: async (name, input) => {
@@ -55,7 +62,7 @@ async function runTask(task: Task) {
 }
 
 const table = [];
-for (const task of tasks) {
+for (const task of tasks.filter((t) => t.name.includes(word))) {
   const results: Awaited<ReturnType<typeof runTask>>[] = [];
   for (let run = 1; run <= runs; run++) {
     console.log(`${task.name}: run ${run} of ${runs}`);

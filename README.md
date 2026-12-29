@@ -4,7 +4,7 @@ A minimal coding agent, built to learn how the real ones work.
 
     npm test            # offline, uses a fake client
     npm run typecheck
-    npm run eval        # real model, 3 fixed tasks, 3 runs each (`-- 1` for one run)
+    npm run eval        # real model, 3 fixed tasks, 3 runs each (`-- 1` for one run, `--trace` to see each call)
     npm start           # real API calls, billed to your Console organization
 
 Sign in with Anthropic's CLI (`ant auth login`) or set `ANTHROPIC_API_KEY`.
