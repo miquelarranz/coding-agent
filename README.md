@@ -16,7 +16,7 @@ CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 2. Edit files and run commands
 3. Ask permission before anything risky
 4. Trim context in long sessions
-5. A few test tasks, to measure whether a change helps  <- current
+5. A few test tasks, to measure whether a change helps
 
 ## Permissions
 
