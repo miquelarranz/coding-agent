@@ -20,6 +20,8 @@ const SYSTEM =
   "Before reading the next file, save what you need from the last one with take_note.";
 
 export type Hooks = {
+  /** Size the conversation is kept under. The evals shrink it to force clearing. */
+  contextBudget?: number;
   /** Called after each reply with the size of the conversation in tokens. */
   onContext?: (tokens: number) => void;
   /** Called when old tool results were cleared to save space. */
@@ -38,7 +40,7 @@ export async function runTurn(
   client: Anthropic,
   messages: Anthropic.MessageParam[],
   userText: string,
-  { onContext, onCleared, onToolCall, approve }: Hooks = {},
+  { contextBudget = CONTEXT_BUDGET, onContext, onCleared, onToolCall, approve }: Hooks = {},
 ): Promise<string> {
   messages.push({ role: "user", content: userText });
   let failedRounds = 0;
@@ -55,7 +57,7 @@ export async function runTurn(
         usage.output_tokens;
     onContext?.(contextTokens);
     const trim = () => {
-      if (contextTokens < CONTEXT_BUDGET * CLEAR_AT) return;
+      if (contextTokens < contextBudget * CLEAR_AT) return;
       const cleared = clearOldToolResults(messages);
       for (const key of cleared) timesCleared.set(key, (timesCleared.get(key) ?? 0) + 1);
       if (cleared.length > 0) onCleared?.(cleared.length);

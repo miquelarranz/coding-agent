@@ -4,6 +4,7 @@ A minimal coding agent, built to learn how the real ones work.
 
     npm test            # offline, uses a fake client
     npm run typecheck
+    npm run eval        # real model, 3 fixed tasks, 3 runs each (`-- 1` for one run)
     npm start           # real API calls, billed to your Console organization
 
 Sign in with Anthropic's CLI (`ant auth login`) or set `ANTHROPIC_API_KEY`.
@@ -14,8 +15,8 @@ CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 1. Chat loop with one tool, `read_file`
 2. Edit files and run commands
 3. Ask permission before anything risky
-4. Trim context in long sessions  <- current
-5. A few test tasks, to measure whether a change helps
+4. Trim context in long sessions
+5. A few test tasks, to measure whether a change helps  <- current
 
 ## Permissions
 
@@ -33,3 +34,10 @@ A meter shows the size of the conversation against a budget of 100,000 tokens. P
 old tool results are replaced with a note (the newest three stay). This is clearing, not
 compaction: nothing is summarized. The model can
 save facts with `take_note`, and the agent stops if the model keeps asking for what was cleared. Set `CONTEXT_BUDGET` to a small number to watch it work.
+
+## Evals
+
+`npm run eval` runs the tasks in `eval/tasks.ts` in temporary folders and prints pass rate, tool
+calls, repeated reads, declined calls and tokens. Nobody is there to answer y/n, so file changes
+inside the folder and each task's listed commands are approved. Those commands run code the model
+wrote, with your access: a temporary folder is not a sandbox.
