@@ -1,6 +1,6 @@
 // The agent loop.
 import type Anthropic from "@anthropic-ai/sdk";
-import { CLEAR_AT, CONTEXT_BUDGET, clearOldToolResults } from "./context.ts";
+import { CLEAR_AT, CONTEXT_BUDGET, callKey, clearOldToolResults } from "./context.ts";
 import { needsApproval } from "./permissions.ts";
 import { executeTool, tools } from "./tools.ts";
 
@@ -10,6 +10,14 @@ export const MODEL = "claude-haiku-5-5";
 export const MAX_FAILED_ROUNDS = 3;
 /** Backstop for a model that keeps calling tools successfully and never finishes. */
 export const MAX_ROUNDS = 25;
+
+/** Stop when the model wants something again that has already been cleared this many times. */
+const MAX_TIMES_CLEARED = 2;
+
+// Must stay the same all session: the API checks that the history before its reasoning is unchanged.
+const SYSTEM =
+  "Old tool results are cleared from this conversation to save space. " +
+  "Before reading the next file, save what you need from the last one with take_note.";
 
 export type Hooks = {
   /** Called after each reply with the size of the conversation in tokens. */
@@ -34,9 +42,10 @@ export async function runTurn(
 ): Promise<string> {
   messages.push({ role: "user", content: userText });
   let failedRounds = 0;
+  const timesCleared = new Map<string, number>();
 
   for (let round = 1; round <= MAX_ROUNDS; round++) {
-    const response = await client.messages.create({ model: MODEL, max_tokens: 16000, tools, messages });
+    const response = await client.messages.create({ model: MODEL, max_tokens: 16000, system: SYSTEM, tools, messages });
     const { stop_reason, content, usage } = response;
     // Cached tokens are counted apart, but take up room all the same. The reply joins the history too.
     const contextTokens =
@@ -47,8 +56,9 @@ export async function runTurn(
     onContext?.(contextTokens);
     const trim = () => {
       if (contextTokens < CONTEXT_BUDGET * CLEAR_AT) return;
-      const count = clearOldToolResults(messages);
-      if (count > 0) onCleared?.(count);
+      const cleared = clearOldToolResults(messages);
+      for (const key of cleared) timesCleared.set(key, (timesCleared.get(key) ?? 0) + 1);
+      if (cleared.length > 0) onCleared?.(cleared.length);
     };
 
     // Anything else (max_tokens, refusal) may hold a half-written tool call: run nothing, keep nothing.
@@ -63,17 +73,29 @@ export async function runTurn(
     }
 
     const results: Anthropic.ToolResultBlockParam[] = [];
+    let goingInCircles = false;
     for (const block of content) {
       if (block.type !== "tool_use") continue;
       onToolCall?.(block.name, block.input);
+      if ((timesCleared.get(callKey(block.name, block.input)) ?? 0) >= MAX_TIMES_CLEARED) {
+        goingInCircles = true;
+        const content = "Not run: this was already cleared twice.";
+        results.push({ type: "tool_result", tool_use_id: block.id, content, is_error: true });
+        continue;
+      }
       const allowed = !needsApproval(block.name, block.input, process.cwd()) || (await approve?.(block.name, block.input)) === true;
       const result = allowed
         ? await executeTool(block.name, block.input)
         : { content: "The user declined this call.", isError: true };
       results.push({ type: "tool_result", tool_use_id: block.id, content: result.content, is_error: result.isError });
+      // A changed file is worth reading again.
+      if (!result.isError && (block.name === "write_file" || block.name === "edit_file")) timesCleared.clear();
     }
     messages.push({ role: "user", content: results });
     trim();
+    if (goingInCircles) {
+      return "Stopped: I keep needing something that was cleared, so this doesn't fit in the context budget. Try a smaller task or a bigger budget.";
+    }
 
     failedRounds = results.every((result) => result.is_error) ? failedRounds + 1 : 0;
     if (failedRounds === MAX_FAILED_ROUNDS) {

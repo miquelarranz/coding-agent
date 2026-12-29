@@ -9,26 +9,35 @@ export const KEEP_RESULTS = 3;
 const CLEARED = "[cleared to save space. Run the tool again if you need it]";
 const SMALL = 200;
 
-/**
- * Replace old tool results with a note, and return how many were replaced.
- * The newest ones stay, and so does everything in the last message: the model hasn't seen it yet.
- */
-export function clearOldToolResults(messages: Anthropic.MessageParam[]): number {
-  const results = messages.flatMap((message, index) =>
-    Array.isArray(message.content)
-      ? message.content.flatMap((block) => (block.type === "tool_result" ? [{ block, index }] : []))
-      : [],
-  );
+/** Identifies "the same request again". */
+export const callKey = (name: string, input: unknown) => JSON.stringify([name, input]);
 
-  let cleared = 0;
+/**
+ * Replace old tool results with a note, and return the calls whose results went.
+ * The newest long ones stay, and so does everything in the last message: the model hasn't seen it yet.
+ */
+export function clearOldToolResults(messages: Anthropic.MessageParam[]): string[] {
+  const calls = new Map<string, string>();
+  const results: { block: Anthropic.ToolResultBlockParam; index: number }[] = [];
+  messages.forEach((message, index) => {
+    if (!Array.isArray(message.content)) return;
+    for (const block of message.content) {
+      if (block.type === "tool_use") calls.set(block.id, callKey(block.name, block.input));
+      // Short results (notes, "Wrote x", earlier placeholders) are not worth clearing.
+      if (block.type === "tool_result" && typeof block.content === "string" && block.content.length > SMALL) {
+        results.push({ block, index });
+      }
+    }
+  });
+
+  const cleared: string[] = [];
   for (const { block, index } of results.slice(0, -KEEP_RESULTS)) {
-    const unseen = index === messages.length - 1;
-    if (unseen || typeof block.content !== "string" || block.content.length <= SMALL) continue;
+    if (index === messages.length - 1) continue;
     block.content = CLEARED;
-    cleared++;
+    cleared.push(calls.get(block.tool_use_id) ?? block.tool_use_id);
   }
 
-  if (cleared > 0) dropThinking(messages);
+  if (cleared.length > 0) dropThinking(messages);
   return cleared;
 }
 

@@ -19,7 +19,7 @@ export function describeContext(tokens: number): string {
 /** One line per call. */
 export function summarizeCall(name: string, input: unknown): string {
   const args = Object.fromEntries(fields(input));
-  const main = String(args.command ?? args.path ?? "");
+  const main = String(args.command ?? args.path ?? args.text ?? "");
   return `→ ${visible(name)} ${visible(main).replaceAll("\n", "\\n")}`;
 }
 

@@ -23,6 +23,7 @@ function realPath(path: string): string | null {
 
 /** Anything this does not recognise needs asking. */
 export function needsApproval(name: string, input: unknown, root: string): boolean {
+  if (name === "take_note") return false;
   if (name !== "read_file" && name !== "write_file") return true;
 
   const path = (input as { path?: unknown } | null)?.path;

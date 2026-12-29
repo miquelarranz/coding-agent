@@ -31,4 +31,5 @@ runs whatever the tests contain, including a new test file the agent created wit
 
 A meter shows the size of the conversation against a budget of 100,000 tokens. Past 80%,
 old tool results are replaced with a note (the newest three stay). This is clearing, not
-compaction: nothing is summarized. Set `CONTEXT_BUDGET` to a small number to watch it work.
+compaction: nothing is summarized. The model can
+save facts with `take_note`, and the agent stops if the model keeps asking for what was cleared. Set `CONTEXT_BUDGET` to a small number to watch it work.

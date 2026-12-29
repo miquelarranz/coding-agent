@@ -124,3 +124,10 @@ test("clears old results once the context passes 80% of the budget", async () =>
   assert.deepEqual(counts, [1]);
   assert.match(requests[4].messages[2].content[0].content, /cleared/);
 });
+
+test("stops when the model keeps asking for what was cleared", async () => {
+  const full = () => ({ ...working(), usage: { ...usage, input_tokens: 90_000 } });
+  const { client, requests } = fakeClient(...Array.from({ length: 6 }, full));
+  assert.match(await runTurn(client, [], "go"), /doesn't fit/);
+  assert.equal(requests.length, 6);
+});

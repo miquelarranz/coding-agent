@@ -35,6 +35,9 @@ export const tools: Anthropic.Tool[] = [
     old_text: "Text to replace. It must appear exactly once in the file.",
     new_text: "Text to put in its place",
   }),
+  define("take_note", "Save something you will need later. Old tool results get cleared, notes never do.", {
+    text: "The facts to remember",
+  }),
   define("run_command", "Run a shell command in the current directory and return its output. The user may be asked first.", {
     command: "The command to run. It gets no input and is stopped after 60 seconds.",
   }),
@@ -62,6 +65,9 @@ export async function executeTool(
 
   try {
     switch (name) {
+      case "take_note":
+        // The note already sits in the history, as the input of this call.
+        return { content: "Noted." };
       case "read_file":
         return { content: await readFile(path, "utf8") };
       case "write_file":
